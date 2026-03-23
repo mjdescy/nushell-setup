@@ -2,6 +2,24 @@
 # It is intended to be run once, and it will copy the configuration files
 # to the appropriate locations.
 
+# Utility functions ##########################################################
+
+# Wrap the brew install command to check if the installation was successful
+def brew-install [
+    $package
+    $command = ""
+] {
+    let command_name = if $command == "" { $package } else { $command }
+
+    print $"Installing ($package)..."
+    brew install $package
+
+    print $"Checking if ($command_name) is installed..."
+    if (not (command-exists $command_name)) {
+        error make { msg: $"Error: ($package) is not installed. Please check the installation logs." }
+    }
+}
+
 # Test if a command exists
 def command-exists [
     $cmd
@@ -13,33 +31,25 @@ def get-user-autoload-dir [] {
     $nu.user-autoload-dirs | first
 }
 
-# Copy a file to the user's autoload directory
+# Copy a file to the user's autoload directory and return the destination path
 def copy-to-user-autoload-dir [
     $path
 ] {
-    let $user_autoload_dir = (get-user-autoload-dir)
+    let user_autoload_dir = (get-user-autoload-dir)
 
     # Create the user autoload directory if it doesn't exist
     # Note: `mkdir` will not throw an error if the directory already exists,
     # so we can safely call it before checking if the directory exists.
-    mkdir "$user_autoload_dir"
+    mkdir $user_autoload_dir
 
-    cp "$path" "$user_autoload_dir"
+    print $"Copying ($path) to ($user_autoload_dir)..."
+    let dest_path = ($user_autoload_dir | path join ($path | path basename))
+    cp $path $dest_path
+
+    return $dest_path 
 }
 
-def configure-nushell [] {
-    # Adjust the configuration settings in config.nu
-    edit-nu-config
-
-    # Install and configure additional tools and their Nushell integrations
-    install-and-configure-atuin
-    install-and-configure-fresh-editor
-    install-and-configure-starship
-    install-and-configure-tere
-    install-and-configure-zoxide
-
-    echo "Nushell has been configured successfully! Restart Nushell to see the changes."
-}
+# Tool install and configuration functions####################################
 
 def edit-nu-config [] {
     let prepend_lines = [
@@ -53,108 +63,111 @@ def edit-nu-config [] {
         'path add /home/linuxbrew/.linuxbrew/bin'
         ""
         "# Don't show the banner when starting Nushell"
-        "set-env config.show_banner false"
+        "$env.config.show_banner = false"
         ""
         "# Store history in a sqlite database"
-        'set-env config.history.file_format sqlite'
+        '$env.config.history.file_format = "sqlite"'
         ""
         "# Always move deleted files to the trash instead of permanently deleting them"
-        "set-env config.rm.always_trash true"
+        "$env.config.rm.always_trash = true"
     ]
 
     # Prepend and append the lines to the config.nu file
-    open $nu.config-path | lines | prepend $prepend_lines | append $append_lines | save $nu.config-path
+    open $nu.config-path | lines | prepend $prepend_lines | append $append_lines | save --force $nu.config-path
 }
 
 # Install and configure atuin
 def install-and-configure-atuin [] {
-    print "Installing atuin..."
-    brew install atuin
+    brew-install "atuin"
 
-    if (not (command-exists "atuin")) {
-        error make { msg: "Error: atuin is not installed. Please check the installation logs." }
-    }
-
-    const $src_config_file_path = (path self . | "autoload/atuin-disable-up-arrow.nu")
-    let $dest_config_file_path = (get-user-autoload-dir) | path join "atuin-disable-up-arrow.nu"
-    cp $src_config_file_path $dest_config_file_path
+    const src_config_file_path = ((path self .) | path join "autoload" "atuin-disable-up-arrow.nu")
+    let dest_config_file_path = (copy-to-user-autoload-dir $src_config_file_path)
 
     if (not ($dest_config_file_path | path exists)) {
-        error make { msg: "Error: atuin nushell integration file was not created at $dest_config_file_path." }
+        error make { msg: $"Error: atuin nushell integration file was not created at ($dest_config_file_path)." }
     }
+}
+
+# Install and configure fd
+def install-and-configure-fd [] {
+    brew-install "fd"
 }
 
 # Install and configure fresh editor
 def install-and-configure-fresh-editor [] {
-    print "Installing fresh editor..."
-    brew install fresh-editor
+    brew-install "fresh-editor" "fresh"
 
-    if (not (command-exists "fresh")) {
-        error make { msg: "Error: fresh is not installed. Please check the installation logs." }
-    }
-
-    # Set the default editor in config.nu
+    # Set the default editor in env.nu
     let editor_env_lines = [
         ""
         "# Set the default editor"
-        "set-env buffer_editor fresh"
-        "set-env VISUAL fresh"
-        "set-env EDITOR fresh"
+        '$env.VISUAL = "fresh"'
+        '$env.EDITOR = "fresh"'
     ]
+    open $nu.env-path | lines | append $editor_env_lines | save --force $nu.env-path
 
-    open $nu.config-path | lines | append $editor_env_lines | save $nu.config-path
+    # Set the default editor in config.nu
+    let editor_config_lines = [
+        ""
+        "# Set the default editor"
+        '$env.config.buffer_editor = "fresh"'
+    ]
+    open $nu.config-path | lines | append $editor_config_lines | save --force $nu.config-path
 }
 
 # Install and configure starship prompt
 def install-and-configure-starship [] {
-    print "Installing starship..."
-    brew install starship
+    brew-install "starship"
 
-    if (not (command-exists "starship")) {
-        error make { msg: "Error: starship is not installed. Please check the installation logs." }
-    }
-
-    let $config_file_path = (get-user-autoload-dir) | path join "starship.nu"
-
-    starship init nu | save -f $config_file_path
+    let config_file_path = ((get-user-autoload-dir) | path join "starship.nu")
+    starship init nu | save --force $config_file_path
 
     if (not ($config_file_path | path exists)) {
-        error make { msg: "Error: starship configuration file was not created at $config_file_path." }
+        error make { msg: $"Error: starship configuration file was not created at ($config_file_path)." }
     }
 }
 
 # Install and configure tere
 def install-and-configure-tere [] {
-    print "Installing tere..."
+    brew-install "tere"
 
-    brew install tere
-
-    if (not (command-exists "tere")) {
-        error make { msg: "Error: tere is not installed. Please check the installation logs." }
-    }
-
-    const $src_config_file_path = (path self . | "autoload/tere.nu")
-    let $dest_config_file_path = (get-user-autoload-dir) | path join "tere.nu"
-    cp $src_config_file_path $dest_config_file_path
+    const src_config_file_path = ((path self .) | path join "autoload" "tere.nu")
+    let dest_config_file_path = (copy-to-user-autoload-dir $src_config_file_path)
 
     if (not ($dest_config_file_path | path exists)) {
-        error make { msg: "Error: tere nushell integration file was not created at $dest_config_file_path." }
+        error make { msg: $"Error: tere nushell integration file was not created at ($dest_config_file_path)." }
     }
 }
 
 # Install and configure zoxide
 def install-and-configure-zoxide [] {
-    print "Installing zoxide..."
-    brew install zoxide
+    brew-install "zoxide"
 
-    if (not (command-exists "zoxide")) {
-        error make { msg: "Error: zoxide is not installed. Please check the installation logs." }
-    }
-
-    let $dest_config_file_path = (get-user-autoload-dir) | path join "zoxide.nu"
-    zoxide init nushell | save -f $dest_config_file_path
+    let dest_config_file_path = ((get-user-autoload-dir) | path join "zoxide.nu")
+    zoxide init nushell | save --force $dest_config_file_path
 
     if (not ($dest_config_file_path | path exists)) {
-        error make { msg: "Error: zoxide nushell integration file was not created at $dest_config_file_path." }
+        error make { msg: $"Error: zoxide nushell integration file was not created at ($dest_config_file_path)." }
     }
 }
+
+# Main function ##############################################################
+
+def main [] {
+    # Adjust the configuration settings in config.nu
+    edit-nu-config
+
+    # Install and configure additional tools and their Nushell integrations
+    install-and-configure-atuin
+    install-and-configure-fd
+    install-and-configure-fresh-editor
+    install-and-configure-starship
+    install-and-configure-tere
+    install-and-configure-zoxide
+
+    echo "Nushell has been configured successfully! Restart Nushell to see the changes."
+}
+
+# Execute main function ######################################################
+
+main
