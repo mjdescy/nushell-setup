@@ -153,6 +153,18 @@ def install-and-configure-tere [] {
     }
 }
 
+# Install and configure yazi
+def install-and-configure-yazi [] {
+    brew-install "yazi"
+
+    const src_config_file_path = ((path self .) | path join "autoload" "yazi.nu")
+    let dest_config_file_path = (copy-to-user-autoload-dir $src_config_file_path)
+
+    if (not ($dest_config_file_path | path exists)) {
+        error make { msg: $"Error: yazi nushell integration file was not created at ($dest_config_file_path)." }
+    }
+}
+
 # Install and configure zoxide
 def install-and-configure-zoxide [] {
     brew-install "zoxide"
@@ -177,6 +189,7 @@ def main [] {
     install-and-configure-fresh-editor
     install-and-configure-starship
     install-and-configure-tere
+    install-and-configure-yazi
     install-and-configure-zoxide
 
     echo "Nushell has been configured successfully! Restart Nushell to see the changes."

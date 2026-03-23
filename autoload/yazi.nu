@@ -6,5 +6,5 @@ def --env y [...args] {
 	if $cwd != $env.PWD and ($cwd | path exists) {
 		cd $cwd
 	}
-	rm -fp $tmp
+	^rm -f $tmp
 }
