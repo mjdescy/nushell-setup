@@ -1,7 +1,5 @@
-brew remove atuin fd fresh-editor tere yazi zoxide
-
-let $autorun_dir = ($nu.user-autoload-dirs | first)
-
-rm "$autorun_dir/*.nu"
+let autorun_dir = ($nu.user-autoload-dirs | first)
 
 config reset --without-backup
+
+rm $"($autorun_dir)/*.nu"

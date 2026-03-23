@@ -27,6 +27,11 @@ def command-exists [
     (which $cmd | get command | length) > 0
 }
 
+# Check if a file contains a specific string
+def file-contains [file: string, needle: string] {
+    open $file | str contains $needle
+}
+
 def get-user-autoload-dir [] {
     $nu.user-autoload-dirs | first
 }
@@ -52,28 +57,31 @@ def copy-to-user-autoload-dir [
 # Tool install and configuration functions####################################
 
 def edit-nu-config [] {
-    let prepend_lines = [
-        'use std/util "path add"'
-        ""
-    ]
+    if not (file-contains $nu.config-path 'use std/util "path add"') {
+        let prepend_lines = [
+            'use std/util "path add"'
+            ""
+        ]
+        open $nu.config-path | lines | prepend $prepend_lines | save --force $nu.config-path
+    }
 
-    let append_lines = [
-        ""
-        "# Adjust path"
-        'path add /home/linuxbrew/.linuxbrew/bin'
-        ""
-        "# Don't show the banner when starting Nushell"
-        "$env.config.show_banner = false"
-        ""
-        "# Store history in a sqlite database"
-        '$env.config.history.file_format = "sqlite"'
-        ""
-        "# Always move deleted files to the trash instead of permanently deleting them"
-        "$env.config.rm.always_trash = true"
-    ]
-
-    # Prepend and append the lines to the config.nu file
-    open $nu.config-path | lines | prepend $prepend_lines | append $append_lines | save --force $nu.config-path
+    if not (file-contains $nu.config-path 'path add /home/linuxbrew/.linuxbrew/bin') {
+        let append_lines = [
+            ""
+            "# Adjust path"
+            'path add /home/linuxbrew/.linuxbrew/bin'
+            ""
+            "# Don't show the banner when starting Nushell"
+            "$env.config.show_banner = false"
+            ""
+            "# Store history in a sqlite database"
+            '$env.config.history.file_format = "sqlite"'
+            ""
+            "# Always move deleted files to the trash instead of permanently deleting them"
+            "$env.config.rm.always_trash = true"
+        ]
+        open $nu.config-path | lines | append $append_lines | save --force $nu.config-path
+    }
 }
 
 # Install and configure atuin
@@ -97,22 +105,24 @@ def install-and-configure-fd [] {
 def install-and-configure-fresh-editor [] {
     brew-install "fresh-editor" "fresh"
 
-    # Set the default editor in env.nu
-    let editor_env_lines = [
-        ""
-        "# Set the default editor"
-        '$env.VISUAL = "fresh"'
-        '$env.EDITOR = "fresh"'
-    ]
-    open $nu.env-path | lines | append $editor_env_lines | save --force $nu.env-path
+    if not (file-contains $nu.env-path '$env.VISUAL = "fresh"') {
+        let editor_env_lines = [
+            ""
+            "# Set the default editor"
+            '$env.VISUAL = "fresh"'
+            '$env.EDITOR = "fresh"'
+        ]
+        open $nu.env-path | lines | append $editor_env_lines | save --force $nu.env-path
+    }
 
-    # Set the default editor in config.nu
-    let editor_config_lines = [
-        ""
-        "# Set the default editor"
-        '$env.config.buffer_editor = "fresh"'
-    ]
-    open $nu.config-path | lines | append $editor_config_lines | save --force $nu.config-path
+    if not (file-contains $nu.config-path '$env.config.buffer_editor = "fresh"') {
+        let editor_config_lines = [
+            ""
+            "# Set the default editor"
+            '$env.config.buffer_editor = "fresh"'
+        ]
+        open $nu.config-path | lines | append $editor_config_lines | save --force $nu.config-path
+    }
 }
 
 # Install and configure starship prompt
@@ -125,6 +135,10 @@ def install-and-configure-starship [] {
     if (not ($config_file_path | path exists)) {
         error make { msg: $"Error: starship configuration file was not created at ($config_file_path)." }
     }
+
+    const src_config_file_path = ((path self .) | path join "config" "starship.toml")
+    let dest_config_file_path = ($env.HOME | path join ".config" "starship.toml")
+    cp $src_config_file_path $dest_config_file_path
 }
 
 # Install and configure tere
