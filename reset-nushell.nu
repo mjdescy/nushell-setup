@@ -1,0 +1,1 @@
+config reset --without-backup
