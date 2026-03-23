@@ -35,6 +35,7 @@ disabled = false
 style = "bg:red fg:crust"
 
 [os.symbols]
+Bluefin = "󰣛"
 Windows = ""
 Ubuntu = "󰕈"
 SUSE = ""
